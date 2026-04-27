@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sorting Visualizer</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet" />
+<style>
+  /* ── RESET & BASE ──────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0a0c10;
+    --panel:     #10141c;
+    --surface:   #161b26;
+    --border:    #1f2937;
+    --text:      #e2e8f0;
+    --muted:     #64748b;
+    --accent:    #38bdf8;
+    --accent2:   #818cf8;
+    --compare:   #f59e0b;
+    --swap:      #f43f5e;
+    --sorted:    #34d399;
+    --pivot:     #c084fc;
+    --glow:      0 0 20px rgba(56,189,248,.35);
+    --radius:    10px;
+    --font-mono: 'JetBrains Mono', monospace;
+    --font-ui:   'Syne', sans-serif;
+  }
+
+  html { font-size: 14px; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  /* grid noise overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(56,189,248,.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56,189,248,.025) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── HEADER ─────────────────────────────────────────────────── */
+  header {
+    position: relative; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1.1rem 2rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,12,16,.85);
+    backdrop-filter: blur(12px);
+  }
+
+  .logo {
+    font-family: var(--font-ui);
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: -.03em;
+    background: linear-gradient(120deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .logo span { font-weight: 400; opacity: .6; }
+
+  .stats-header {
+    display: flex; gap: 1.5rem;
+    font-family: var(--font-mono);
+    font-size: .75rem; color: var(--muted);
+  }
+
+  .stats-header b { color: var(--text); }
+
+  /* ── LAYOUT ─────────────────────────────────────────────────── */
+  .app {
+    position: relative; z-index: 1;
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 0;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* ── SIDEBAR ────────────────────────────────────────────────── */
+  aside {
+    border-right: 1px solid var(--border);
+    background: var(--panel);
+    padding: 1.5rem 1.25rem;
+    display: flex; flex-direction: column; gap: 1.25rem;
+    overflow-y: auto;
+  }
+
+  .section-label {
+    font-size: .65rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: .5rem;
+  }
+
+  /* algorithm pills */
+  .algo-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: .5rem;
+  }
+
+  .algo-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: var(--radius);
+    padding: .55rem .4rem;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: .7rem;
+    font-weight: 600;
+    transition: all .2s;
+    text-align: center;
+  }
+
+  .algo-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .algo-btn.active {
+    background: rgba(56,189,248,.12);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: var(--glow);
+  }
+
+  /* controls */
+  .ctrl-row { display: flex; flex-direction: column; gap: .4rem; }
+  .ctrl-row label { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); }
+  .ctrl-row label b { color: var(--text); font-family: var(--font-mono); }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%; height: 4px;
+    background: var(--border);
+    border-radius: 2px; outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 6px rgba(56,189,248,.6);
+    cursor: grab;
+  }
+
+  .input-row {
+    display: flex; gap: .5rem;
+  }
+
+  input[type=text] {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: var(--radius);
+    padding: .5rem .7rem;
+    font-family: var(--font-mono);
+    font-size: .75rem;
+    outline: none;
+    transition: border-color .2s;
+  }
+  input[type=text]:focus { border-color: var(--accent); }
+  input[type=text]::placeholder { color: var(--muted); }
+
+  /* buttons */
+  .btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: var(--radius);
+    padding: .55rem .9rem;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: .75rem;
+    font-weight: 600;
+    transition: all .2s;
+    white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none; color: #0a0c10;
+    font-weight: 700;
+    letter-spacing: .04em;
+  }
+  .btn-primary:hover { opacity: .85; color: #0a0c10; }
+  .btn-primary:disabled { opacity: .35; }
+
+  .btn-danger {
+    border-color: var(--swap);
+    color: var(--swap);
+  }
+  .btn-danger:hover { background: rgba(244,63,94,.1); }
+
+  .ctrl-buttons { display: flex; gap: .5rem; flex-wrap: wrap; }
+
+  /* legend */
+  .legend {
+    display: grid; grid-template-columns: 1fr 1fr; gap: .4rem;
+    font-size: .7rem;
+  }
+  .legend-item {
+    display: flex; align-items: center; gap: .45rem; color: var(--muted);
+  }
+  .legend-dot {
+    width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0;
+  }
+
+  /* info card */
+  .info-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem;
+    font-size: .75rem;
+    line-height: 1.6;
+  }
+
+  .info-card h3 {
+    font-size: .85rem;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: .6rem;
+  }
+
+  .complexity-table { width: 100%; border-collapse: collapse; margin-bottom: .75rem; }
+  .complexity-table td {
+    padding: .25rem .4rem;
+    font-family: var(--font-mono);
+    font-size: .7rem;
+  }
+  .complexity-table td:first-child { color: var(--muted); }
+  .complexity-table td:last-child { color: var(--accent); font-weight: 600; text-align: right; }
+
+  .algo-desc { color: var(--muted); font-size: .72rem; }
+
+  /* ── MAIN VISUALIZER ─────────────────────────────────────────── */
+  main {
+    display: flex; flex-direction: column;
+    padding: 1.5rem 2rem;
+    gap: 1rem;
+    min-height: 0;
+    flex: 1;
+  }
+
+  /* step caption */
+  #caption {
+    font-family: var(--font-mono);
+    font-size: .78rem;
+    color: var(--muted);
+    height: 1.2rem;
+    transition: color .2s;
+  }
+
+  /* bars canvas */
+  #viz-container {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    position: relative;
+    overflow: hidden;
+    min-height: 340px;
+  }
+
+  #bars-wrapper {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+    height: 100%;
+    padding: .75rem .75rem 0;
+  }
+
+  .bar {
+    flex: 1;
+    border-radius: 3px 3px 0 0;
+    transition: height .07s ease, background-color .07s ease;
+    position: relative;
+    min-width: 2px;
+    max-width: 60px;
+    background: linear-gradient(180deg, #38bdf8 0%, #1e6fa0 100%);
+    will-change: height, background-color;
+  }
+
+  .bar.comparing {
+    background: linear-gradient(180deg, var(--compare) 0%, #b45309 100%) !important;
+    box-shadow: 0 0 10px rgba(245,158,11,.5);
+  }
+
+  .bar.swapping {
+    background: linear-gradient(180deg, var(--swap) 0%, #9f1239 100%) !important;
+    box-shadow: 0 0 12px rgba(244,63,94,.6);
+  }
+
+  .bar.sorted {
+    background: linear-gradient(180deg, var(--sorted) 0%, #065f46 100%) !important;
+  }
+
+  .bar.pivot {
+    background: linear-gradient(180deg, var(--pivot) 0%, #6b21a8 100%) !important;
+    box-shadow: 0 0 10px rgba(192,132,252,.5);
+  }
+
+  /* value label inside bar */
+  .bar-label {
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--font-mono);
+    font-size: .55rem;
+    color: rgba(255,255,255,.5);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  /* progress bar */
+  #progress-bar {
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  #progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: width .1s;
+    border-radius: 2px;
+  }
+
+  /* comparison counter */
+  .counter-row {
+    display: flex; gap: 1.5rem;
+    font-family: var(--font-mono); font-size: .75rem;
+  }
+  .counter { display: flex; flex-direction: column; gap: .15rem; }
+  .counter-val {
+    font-size: 1.5rem; font-weight: 700;
+    color: var(--accent);
+    line-height: 1;
+    transition: color .1s;
+  }
+  .counter-val.bump { color: var(--compare); }
+  .counter-lbl { color: var(--muted); font-size: .65rem; }
+
+  /* status badge */
+  #status-badge {
+    display: inline-flex; align-items: center; gap: .4rem;
+    font-size: .7rem; font-weight: 700;
+    font-family: var(--font-mono);
+    padding: .3rem .7rem;
+    border-radius: 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    transition: all .3s;
+  }
+
+  #status-badge.running {
+    border-color: var(--accent); color: var(--accent);
+    background: rgba(56,189,248,.08);
+  }
+  #status-badge.paused {
+    border-color: var(--compare); color: var(--compare);
+    background: rgba(245,158,11,.08);
+  }
+  #status-badge.done {
+    border-color: var(--sorted); color: var(--sorted);
+    background: rgba(52,211,153,.08);
+  }
+
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: currentColor;
+  }
+
+  #status-badge.running .status-dot { animation: pulse 1s infinite; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .3; }
+  }
+
+  .bottom-row {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: .75rem;
+  }
+
+  /* ── RESPONSIVE TWEAKS ──────────────────────────────────────── */
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    aside {
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">sort<span>.</span>viz</div>
+  <div class="stats-header">
+    <span>Algorithm: <b id="hdr-algo">—</b></span>
+    <span>Array Size: <b id="hdr-size">30</b></span>
+    <span>Speed: <b id="hdr-speed">Medium</b></span>
+  </div>
+</header>
+
+<!-- APP GRID -->
+<div class="app">
+
+  <!-- ── SIDEBAR ── -->
+  <aside>
+
+    <!-- Algorithm selector -->
+    <div>
+      <div class="section-label">Algorithm</div>
+      <div class="algo-grid">
+        <button class="algo-btn active" data-algo="bubble">Bubble</button>
+        <button class="algo-btn" data-algo="selection">Selection</button>
+        <button class="algo-btn" data-algo="insertion">Insertion</button>
+        <button class="algo-btn" data-algo="quick">Quick</button>
+      </div>
+    </div>
+
+    <!-- Array controls -->
+    <div>
+      <div class="section-label">Array Input</div>
+      <div class="input-row">
+        <input type="text" id="custom-input" placeholder="e.g. 5,3,8,1,9" />
+        <button class="btn" id="btn-apply">Apply</button>
+      </div>
+    </div>
+
+    <!-- Sliders -->
+    <div>
+      <div class="section-label">Size & Speed</div>
+      <div class="ctrl-row">
+        <label>Array Size <b id="lbl-size">30</b></label>
+        <input type="range" id="slider-size" min="5" max="100" value="30" />
+      </div>
+      <br/>
+      <div class="ctrl-row">
+        <label>Speed <b id="lbl-speed">Medium</b></label>
+        <input type="range" id="slider-speed" min="1" max="5" value="3" />
+      </div>
+    </div>
+
+    <!-- Control buttons -->
+    <div>
+      <div class="section-label">Controls</div>
+      <div class="ctrl-buttons">
+        <button class="btn btn-primary" id="btn-generate">⟳ Random</button>
+        <button class="btn btn-primary" id="btn-start">▶ Start</button>
+        <button class="btn" id="btn-pause" disabled>⏸ Pause</button>
+        <button class="btn btn-danger" id="btn-reset">↺ Reset</button>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div>
+      <div class="section-label">Legend</div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div> Default</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--compare)"></div> Comparing</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--swap)"></div> Swapping</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--sorted)"></div> Sorted</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--pivot)"></div> Pivot</div>
+      </div>
+    </div>
+
+    <!-- Info card -->
+    <div class="info-card" id="info-card">
+      <h3 id="info-name">Bubble Sort</h3>
+      <table class="complexity-table">
+        <tr><td>Best</td><td id="info-best">O(n)</td></tr>
+        <tr><td>Average</td><td id="info-avg">O(n²)</td></tr>
+        <tr><td>Worst</td><td id="info-worst">O(n²)</td></tr>
+        <tr><td>Space</td><td id="info-space">O(1)</td></tr>
+      </table>
+      <div class="algo-desc" id="info-desc">
+        Repeatedly steps through the list, compares adjacent elements, and swaps them if they're in the wrong order. Each pass bubbles the largest unsorted element to its final position.
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ── MAIN ── -->
+  <main>
+
+    <!-- Caption -->
+    <div id="caption">Ready — select an algorithm and press Start.</div>
+
+    <!-- Progress bar -->
+    <div id="progress-bar"><div id="progress-fill"></div></div>
+
+    <!-- Bars -->
+    <div id="viz-container">
+      <div id="bars-wrapper"></div>
+    </div>
+
+    <!-- Bottom row -->
+    <div class="bottom-row">
+      <div class="counter-row">
+        <div class="counter">
+          <div class="counter-val" id="cnt-comp">0</div>
+          <div class="counter-lbl">Comparisons</div>
+        </div>
+        <div class="counter">
+          <div class="counter-val" id="cnt-swap">0</div>
+          <div class="counter-lbl">Swaps</div>
+        </div>
+        <div class="counter">
+          <div class="counter-val" id="cnt-time">0ms</div>
+          <div class="counter-lbl">Time</div>
+        </div>
+      </div>
+      <div id="status-badge">
+        <div class="status-dot"></div>
+        <span id="status-text">Idle</span>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════════════════
+let array       = [];
+let steps       = [];     // [{type, indices, sorted}]
+let stepIdx     = 0;
+let running     = false;
+let paused      = false;
+let animTimer   = null;
+let startTime   = 0;
+let comparisons = 0;
+let swaps       = 0;
+let currentAlgo = 'bubble';
+
+const SPEED_MAP = { 1:400, 2:150, 3:50, 4:15, 5:2 };
+const SPEED_LABELS = { 1:'Very Slow', 2:'Slow', 3:'Medium', 4:'Fast', 5:'Turbo' };
+
+const ALGO_INFO = {
+  bubble: {
+    name: 'Bubble Sort',
+    best: 'O(n)', avg: 'O(n²)', worst: 'O(n²)', space: 'O(1)',
+    desc: 'Repeatedly steps through the list, compares adjacent elements, and swaps them if out of order. Each pass bubbles the largest unsorted element to its correct position.'
+  },
+  selection: {
+    name: 'Selection Sort',
+    best: 'O(n²)', avg: 'O(n²)', worst: 'O(n²)', space: 'O(1)',
+    desc: 'Divides the list into sorted and unsorted regions. Repeatedly selects the smallest element from the unsorted region and moves it to the end of the sorted region.'
+  },
+  insertion: {
+    name: 'Insertion Sort',
+    best: 'O(n)', avg: 'O(n²)', worst: 'O(n²)', space: 'O(1)',
+    desc: 'Builds the sorted array one item at a time by taking each element and inserting it into the correct position among the already-sorted elements to its left.'
+  },
+  quick: {
+    name: 'Quick Sort',
+    best: 'O(n log n)', avg: 'O(n log n)', worst: 'O(n²)', space: 'O(log n)',
+    desc: 'Picks a pivot element and partitions the array into elements smaller and larger than the pivot, then recursively sorts each partition. Very efficient in practice.'
+  }
+};
+
+// ════════════════════════════════════════════════════════════════
+//  DOM REFS
+// ════════════════════════════════════════════════════════════════
+const barsWrapper  = document.getElementById('bars-wrapper');
+const btnGenerate  = document.getElementById('btn-generate');
+const btnStart     = document.getElementById('btn-start');
+const btnPause     = document.getElementById('btn-pause');
+const btnReset     = document.getElementById('btn-reset');
+const btnApply     = document.getElementById('btn-apply');
+const sliderSize   = document.getElementById('slider-size');
+const sliderSpeed  = document.getElementById('slider-speed');
+const lblSize      = document.getElementById('lbl-size');
+const lblSpeed     = document.getElementById('lbl-speed');
+const caption      = document.getElementById('caption');
+const progressFill = document.getElementById('progress-fill');
+const cntComp      = document.getElementById('cnt-comp');
+const cntSwap      = document.getElementById('cnt-swap');
+const cntTime      = document.getElementById('cnt-time');
+const statusBadge  = document.getElementById('status-badge');
+const statusText   = document.getElementById('status-text');
+const customInput  = document.getElementById('custom-input');
+const hdrAlgo      = document.getElementById('hdr-algo');
+const hdrSize      = document.getElementById('hdr-size');
+const hdrSpeed     = document.getElementById('hdr-speed');
+
+// ════════════════════════════════════════════════════════════════
+//  ARRAY GENERATION & RENDERING
+// ════════════════════════════════════════════════════════════════
+function randomArray(n) {
+  return Array.from({length: n}, () => Math.floor(Math.random() * 95) + 5);
+}
+
+function generateRandom() {
+  resetAll();
+  const n = +sliderSize.value;
+  array = randomArray(n);
+  renderBars(array, [], []);
+  hdrSize.textContent = n;
+  caption.textContent = `Generated ${n} random values — press Start to sort.`;
+}
+
+function applyCustom() {
+  const raw = customInput.value.trim();
+  if (!raw) return;
+  const parsed = raw.split(/[,\s]+/).map(Number).filter(v => !isNaN(v) && v > 0 && v <= 100);
+  if (parsed.length < 2) { caption.textContent = 'Enter at least 2 valid numbers (1–100).'; return; }
+  resetAll();
+  array = parsed;
+  sliderSize.value = Math.min(parsed.length, 100);
+  lblSize.textContent = parsed.length;
+  hdrSize.textContent = parsed.length;
+  renderBars(array, [], []);
+  caption.textContent = `Custom array of ${parsed.length} values — press Start to sort.`;
+}
+
+function renderBars(arr, highlighted = {}, sortedSet = new Set()) {
+  // highlighted: { idx: 'comparing'|'swapping'|'pivot' }
+  const n = arr.length;
+  const showLabels = n <= 30;
+  barsWrapper.innerHTML = '';
+  const max = Math.max(...arr);
+
+  arr.forEach((val, i) => {
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.style.height = `${(val / max) * 100}%`;
+
+    if (sortedSet.has(i))         bar.classList.add('sorted');
+    else if (highlighted[i] === 'pivot')    bar.classList.add('pivot');
+    else if (highlighted[i] === 'swapping') bar.classList.add('swapping');
+    else if (highlighted[i] === 'comparing')bar.classList.add('comparing');
+
+    if (showLabels) {
+      const lbl = document.createElement('div');
+      lbl.className = 'bar-label';
+      lbl.textContent = val;
+      bar.appendChild(lbl);
+    }
+    barsWrapper.appendChild(bar);
+  });
+}
+
+// ════════════════════════════════════════════════════════════════
+//  STEP GENERATORS (record steps without mutating original)
+// ════════════════════════════════════════════════════════════════
+
+function generateBubbleSteps(arr) {
+  const a = [...arr], steps = [];
+  const sorted = new Set();
+  const n = a.length;
+  for (let i = 0; i < n - 1; i++) {
+    let swapped = false;
+    for (let j = 0; j < n - i - 1; j++) {
+      steps.push({ type: 'compare', i: j, j: j+1, arr: [...a], sorted: new Set(sorted) });
+      if (a[j] > a[j+1]) {
+        [a[j], a[j+1]] = [a[j+1], a[j]];
+        swapped = true;
+        steps.push({ type: 'swap', i: j, j: j+1, arr: [...a], sorted: new Set(sorted) });
+      }
+    }
+    sorted.add(n - 1 - i);
+    steps.push({ type: 'sorted', idx: n-1-i, arr: [...a], sorted: new Set(sorted) });
+    if (!swapped) break;
+  }
+  // mark all as sorted
+  for (let k = 0; k < n; k++) sorted.add(k);
+  steps.push({ type: 'done', arr: [...a], sorted: new Set(sorted) });
+  return steps;
+}
+
+function generateSelectionSteps(arr) {
+  const a = [...arr], steps = [];
+  const sorted = new Set();
+  const n = a.length;
+  for (let i = 0; i < n - 1; i++) {
+    let minIdx = i;
+    for (let j = i + 1; j < n; j++) {
+      steps.push({ type: 'compare', i: minIdx, j, arr: [...a], sorted: new Set(sorted) });
+      if (a[j] < a[minIdx]) { minIdx = j; }
+    }
+    if (minIdx !== i) {
+      [a[i], a[minIdx]] = [a[minIdx], a[i]];
+      steps.push({ type: 'swap', i, j: minIdx, arr: [...a], sorted: new Set(sorted) });
+    }
+    sorted.add(i);
+    steps.push({ type: 'sorted', idx: i, arr: [...a], sorted: new Set(sorted) });
+  }
+  sorted.add(n - 1);
+  steps.push({ type: 'done', arr: [...a], sorted: new Set(sorted) });
+  return steps;
+}
+
+function generateInsertionSteps(arr) {
+  const a = [...arr], steps = [];
+  const sorted = new Set([0]);
+  const n = a.length;
+  steps.push({ type: 'sorted', idx: 0, arr: [...a], sorted: new Set(sorted) });
+  for (let i = 1; i < n; i++) {
+    let j = i;
+    while (j > 0) {
+      steps.push({ type: 'compare', i: j, j: j-1, arr: [...a], sorted: new Set(sorted) });
+      if (a[j] < a[j-1]) {
+        [a[j], a[j-1]] = [a[j-1], a[j]];
+        steps.push({ type: 'swap', i: j, j: j-1, arr: [...a], sorted: new Set(sorted) });
+        j--;
+      } else break;
+    }
+    sorted.add(i);
+    steps.push({ type: 'sorted', idx: i, arr: [...a], sorted: new Set(sorted) });
+  }
+  steps.push({ type: 'done', arr: [...a], sorted: new Set(sorted) });
+  return steps;
+}
+
+function generateQuickSteps(arr) {
+  const a = [...arr], steps = [];
+  const sorted = new Set();
+
+  function partition(lo, hi) {
+    const pivot = a[hi];
+    steps.push({ type: 'pivot', pivotIdx: hi, arr: [...a], sorted: new Set(sorted) });
+    let i = lo - 1;
+    for (let j = lo; j < hi; j++) {
+      steps.push({ type: 'compare', i: j, j: hi, arr: [...a], sorted: new Set(sorted), pivotIdx: hi });
+      if (a[j] <= pivot) {
+        i++;
+        if (i !== j) {
+          [a[i], a[j]] = [a[j], a[i]];
+          steps.push({ type: 'swap', i, j, arr: [...a], sorted: new Set(sorted), pivotIdx: hi });
+        }
+      }
+    }
+    [a[i+1], a[hi]] = [a[hi], a[i+1]];
+    steps.push({ type: 'swap', i: i+1, j: hi, arr: [...a], sorted: new Set(sorted) });
+    sorted.add(i+1);
+    steps.push({ type: 'sorted', idx: i+1, arr: [...a], sorted: new Set(sorted) });
+    return i + 1;
+  }
+
+  function quickSort(lo, hi) {
+    if (lo >= hi) {
+      sorted.add(lo);
+      if (lo >= 0 && lo < a.length)
+        steps.push({ type: 'sorted', idx: lo, arr: [...a], sorted: new Set(sorted) });
+      return;
+    }
+    const p = partition(lo, hi);
+    quickSort(lo, p - 1);
+    quickSort(p + 1, hi);
+  }
+
+  quickSort(0, a.length - 1);
+  const allSorted = new Set(Array.from({length: a.length}, (_, k) => k));
+  steps.push({ type: 'done', arr: [...a], sorted: allSorted });
+  return steps;
+}
+
+const GENERATORS = {
+  bubble: generateBubbleSteps,
+  selection: generateSelectionSteps,
+  insertion: generateInsertionSteps,
+  quick: generateQuickSteps
+};
+
+// ════════════════════════════════════════════════════════════════
+//  ANIMATION LOOP
+// ════════════════════════════════════════════════════════════════
+function getDelay() { return SPEED_MAP[sliderSpeed.value]; }
+
+function applyStep(step) {
+  const highlighted = {};
+  if (step.type === 'compare') {
+    highlighted[step.i] = 'comparing';
+    highlighted[step.j] = 'comparing';
+    if (step.pivotIdx !== undefined) highlighted[step.pivotIdx] = 'pivot';
+    comparisons++;
+    cntComp.textContent = comparisons;
+    animateBump(cntComp);
+    caption.textContent = `Comparing indices ${step.i} and ${step.j} → values ${step.arr[step.i]} vs ${step.arr[step.j]}`;
+  } else if (step.type === 'swap') {
+    highlighted[step.i] = 'swapping';
+    highlighted[step.j] = 'swapping';
+    swaps++;
+    cntSwap.textContent = swaps;
+    animateBump(cntSwap);
+    caption.textContent = `Swapping values ${step.arr[step.i]} ↔ ${step.arr[step.j]}`;
+  } else if (step.type === 'pivot') {
+    highlighted[step.pivotIdx] = 'pivot';
+    caption.textContent = `Pivot selected: value ${step.arr[step.pivotIdx]} at index ${step.pivotIdx}`;
+  } else if (step.type === 'sorted') {
+    caption.textContent = `Element ${step.arr[step.idx]} is now in its correct position.`;
+  } else if (step.type === 'done') {
+    caption.textContent = `✓ Sorted! ${comparisons} comparisons, ${swaps} swaps in ${Date.now() - startTime}ms.`;
+  }
+
+  renderBars(step.arr, highlighted, step.sorted);
+  progressFill.style.width = `${(stepIdx / (steps.length - 1)) * 100}%`;
+  cntTime.textContent = `${Date.now() - startTime}ms`;
+}
+
+function tick() {
+  if (!running || paused) return;
+  if (stepIdx >= steps.length) {
+    finishSort();
+    return;
+  }
+  applyStep(steps[stepIdx]);
+  stepIdx++;
+  animTimer = setTimeout(tick, getDelay());
+}
+
+function finishSort() {
+  running = false;
+  paused = false;
+  setStatus('done');
+  btnStart.disabled = false;
+  btnPause.disabled = true;
+  // ensure all bars shown as sorted
+  const last = steps[steps.length - 1];
+  renderBars(last.arr, {}, last.sorted);
+  progressFill.style.width = '100%';
+}
+
+function animateBump(el) {
+  el.classList.remove('bump');
+  void el.offsetWidth;
+  el.classList.add('bump');
+  setTimeout(() => el.classList.remove('bump'), 200);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  CONTROLS
+// ════════════════════════════════════════════════════════════════
+function setStatus(state) {
+  statusBadge.className = 'status-badge ' + state;
+  const labels = { idle:'Idle', running:'Running', paused:'Paused', done:'Done ✓' };
+  statusText.textContent = labels[state] || state;
+}
+
+function startSort() {
+  if (array.length === 0) { generateRandom(); return; }
+  if (paused) {
+    paused = false;
+    running = true;
+    setStatus('running');
+    btnPause.textContent = '⏸ Pause';
+    btnPause.disabled = false;
+    btnStart.disabled = true;
+    tick();
+    return;
+  }
+  // fresh start
+  steps = GENERATORS[currentAlgo]([...array]);
+  stepIdx = 0;
+  comparisons = 0;
+  swaps = 0;
+  cntComp.textContent = '0';
+  cntSwap.textContent = '0';
+  cntTime.textContent = '0ms';
+  progressFill.style.width = '0%';
+  running = true;
+  paused = false;
+  startTime = Date.now();
+  setStatus('running');
+  btnStart.disabled = true;
+  btnPause.disabled = false;
+  btnPause.textContent = '⏸ Pause';
+  tick();
+}
+
+function pauseSort() {
+  if (!running) return;
+  paused = !paused;
+  if (paused) {
+    clearTimeout(animTimer);
+    setStatus('paused');
+    btnPause.textContent = '▶ Resume';
+    btnStart.disabled = false;
+  } else {
+    setStatus('running');
+    btnPause.textContent = '⏸ Pause';
+    btnStart.disabled = true;
+    tick();
+  }
+}
+
+function resetAll() {
+  clearTimeout(animTimer);
+  running = false;
+  paused = false;
+  stepIdx = 0;
+  steps = [];
+  comparisons = 0;
+  swaps = 0;
+  cntComp.textContent = '0';
+  cntSwap.textContent = '0';
+  cntTime.textContent = '0ms';
+  progressFill.style.width = '0%';
+  setStatus('idle');
+  btnStart.disabled = false;
+  btnPause.disabled = true;
+  btnPause.textContent = '⏸ Pause';
+  caption.textContent = 'Ready — select an algorithm and press Start.';
+}
+
+function updateAlgoInfo(algo) {
+  const info = ALGO_INFO[algo];
+  document.getElementById('info-name').textContent   = info.name;
+  document.getElementById('info-best').textContent   = info.best;
+  document.getElementById('info-avg').textContent    = info.avg;
+  document.getElementById('info-worst').textContent  = info.worst;
+  document.getElementById('info-space').textContent  = info.space;
+  document.getElementById('info-desc').textContent   = info.desc;
+  hdrAlgo.textContent = info.name;
+}
+
+// ════════════════════════════════════════════════════════════════
+//  EVENT LISTENERS
+// ════════════════════════════════════════════════════════════════
+document.querySelectorAll('.algo-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (running && !paused) return;
+    document.querySelectorAll('.algo-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentAlgo = btn.dataset.algo;
+    updateAlgoInfo(currentAlgo);
+    resetAll();
+    renderBars(array, [], []);
+  });
+});
+
+sliderSize.addEventListener('input', () => {
+  const n = +sliderSize.value;
+  lblSize.textContent = n;
+  hdrSize.textContent = n;
+  if (!running) { array = randomArray(n); renderBars(array, [], []); }
+});
+
+sliderSpeed.addEventListener('input', () => {
+  const s = +sliderSpeed.value;
+  lblSpeed.textContent = SPEED_LABELS[s];
+  hdrSpeed.textContent = SPEED_LABELS[s];
+});
+
+btnGenerate.addEventListener('click', generateRandom);
+btnStart.addEventListener('click', startSort);
+btnPause.addEventListener('click', pauseSort);
+btnReset.addEventListener('click', () => { resetAll(); renderBars(array, [], []); });
+btnApply.addEventListener('click', applyCustom);
+customInput.addEventListener('keydown', e => { if (e.key === 'Enter') applyCustom(); });
+
+// ════════════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════════════
+updateAlgoInfo('bubble');
+generateRandom();
+setStatus('idle');
+</script>
+</body>
+</html>
